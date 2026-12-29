@@ -1,0 +1,18 @@
+{
+  "name": "jelly-earth",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Eat the entire jelly Earth, starting with a fork.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --target=es2022 --minify --loader:.gz=binary --legal-comments=none --outfile=game.js",
+    "sculpt": "node tools/sculpt.mjs",
+    "start": "npx --yes http-server -c-1 -p 8080 ."
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
+    "@fontsource/titan-one": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "meshoptimizer": "^1.3.0",
+    "three": "^0.185.1"
+  }
+}

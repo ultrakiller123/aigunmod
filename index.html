@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Jelly Earth</title>
+<meta name="claude:search" content="Jelly Earth is a first-person 3D browser game. Two robbers try to kidnap you, you punch them and find out they are jelly, then that the whole planet is. You eat streets, towers, clouds and finally the Earth itself with ever bigger tableware, growing with each bite and buying upgrades with calories. Bright, glossy, physically based graphics.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Two robbers try to kidnap you. They are made of jelly. So is the entire Earth. Eat it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23ff2d55'/%3E%3Ccircle cx='25' cy='7' r='8' fill='%232a0f2e'/%3E%3Cellipse cx='11' cy='11' rx='4' ry='3' fill='%23fff' opacity='.7'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" tabindex="-1"></canvas>
+
+<div id="hud" hidden>
+  <div id="size"><strong id="h-size">1.80 m</strong><span id="h-cmp">Normal human</span>
+    <div class="bar earth"><i id="h-earth"></i></div><span id="h-left">Earth eaten: 0%</span></div>
+  <div id="goal"><span id="g-text"></span></div>
+  <div id="corner"><button id="b-fs" class="mini" aria-label="Fullscreen">Fullscreen <kbd>F</kbd></button><button id="b-menu" class="mini">Menu <kbd>Esc</kbd></button><span id="fps" hidden></span></div>
+  <div id="cross"><i></i><svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="18" id="dig"/></svg></div>
+  <div id="aim"></div>
+  <div id="pops"></div>
+  <div id="kcal"><div><strong id="h-cal">0</strong><span>kcal eaten</span></div><div class="bar"><i id="h-next"></i></div><span id="h-ntxt"></span></div>
+  <div id="tool"><strong id="h-tool">Bare hands</strong><span id="h-ttxt"></span><div class="bar"><i id="h-tbar"></i></div></div>
+  <button id="points" hidden><b id="h-pts">1</b> <span id="h-ptxt">upgrade point</span> <kbd id="h-pkey">Tab</kbd></button>
+  <div id="marker" hidden><i></i><span></span></div>
+  <div id="sub"></div>
+  <div id="toast"></div>
+  <div id="click" hidden>Click to continue</div>
+</div>
+<div id="touch"><div id="stick"><i></i></div><button id="t-eat">Eat</button><button id="t-jump">Jump</button><button id="t-sit">Sit</button><button id="t-use">Pick up</button></div>
+
+<section id="title" class="screen" hidden>
+  <div class="titlebox">
+    <h1><span>Jelly</span> <span>Earth</span></h1>
+    <p>Two robbers want to kidnap you. They picked the wrong planet.</p>
+    <nav>
+      <button id="b-play" class="big">Play</button>
+      <button id="b-continue" class="big" hidden>Continue</button>
+      <button id="b-set1">Settings</button>
+      <button id="b-fs2">Fullscreen</button>
+    </nav>
+    <label class="check" id="skipwrap"><input type="checkbox" id="skip"> Skip the opening scene</label>
+  </div>
+</section>
+
+<section id="pause" class="screen dim" hidden>
+  <div class="panel small"><h2>Paused</h2>
+    <button id="b-resume" class="big">Keep eating</button><button id="b-up2">Upgrades</button><button id="b-set2">Settings</button><button id="b-fs3">Fullscreen</button><button id="b-quit">Save and quit to title</button>
+    <p id="p-stats"></p></div>
+</section>
+
+<section id="upgrades" class="screen dim" hidden>
+  <div class="panel"><header><h2>Upgrades</h2><p><b id="u-pts">0</b> points to spend. <span id="u-next"></span></p><button class="x" data-close aria-label="Close">Close</button></header>
+    <div id="u-list"></div><h3>Tableware</h3><div id="u-tools"></div></div>
+</section>
+
+<section id="settings" class="screen dim" hidden>
+  <div class="panel"><header><h2>Settings</h2><button class="x" data-close>Done</button></header>
+    <div id="s-tabs" role="tablist"></div><div id="s-body"></div></div>
+</section>
+
+<section id="ending" class="screen" hidden>
+  <div class="panel small"><h2>You ate the Earth</h2><p id="e-line"></p><dl id="e-stats"></dl><button id="b-again" class="big">Eat it again</button><button id="b-stay">Float here for a while</button></div>
+</section>
+
+<section id="load" class="screen"><div><h1><span>Jelly</span> <span>Earth</span></h1><div class="bar"><i id="l-bar"></i></div><p id="l-text">Setting the planet</p></div></section>
+<script src="game.js"></script>
+</body>
+</html>

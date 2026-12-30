@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { U, COMMON, SHADOW_GLSL, setShadowQuality } from './materials.js';
 import { R } from './planet.js';
-import { settings } from './settings.js';
+import { settings, saveSettings } from './settings.js';
+import { ANISO } from './textures.js';
 import { clamp, lerp, smooth } from './noise.js';
 
 const FSQ_VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -182,7 +183,9 @@ export class Gfx {
     this.fs.vol?.dispose();
     this.fs.vol = this.pass(VOL_FRAG, { ...U, tDepth: { value: null }, uInvP: { value: new THREE.Matrix4() }, uInvV: { value: new THREE.Matrix4() }, uCam: { value: new THREE.Vector3() }, uPx: { value: new THREE.Vector2() }, uFar: { value: 100 }, uStrength: { value: 1 }, uAO: { value: 0 }, uAspect: { value: 1 } }, {}, { STEPS: steps, SHADOWS: s.shadows ? 1 : 0, BLOCKERS: 4, TAPS: 4 });
     U.uAlive.value = s.alive;
-    this.setSun(s.sun); this.scale = 1; this.resize(true);
+    const gl = this.gl, ext = gl.getExtension('EXT_texture_filter_anisotropic');
+    if (ext) for (const t of [U.uAlbedo.value, U.uNra.value]) { const id = t && this.r.properties.get(t).__webglTexture; if (id) { this.r.state.bindTexture(gl.TEXTURE_2D_ARRAY, id); gl.texParameterf(gl.TEXTURE_2D_ARRAY, ext.TEXTURE_MAX_ANISOTROPY_EXT, ANISO[s.preset] ?? 4); } }
+    this.setSun(s.sun); this.scale = this.booted || !s.autoRes ? 1 : s.autoScale || 1; this.eco = this.booted || !s.autoRes ? 0 : s.autoEco || 0; this.booted = true; this.fpsAvg = s.fps || 60; this.resize(true);
   }
   setSun(deg) {
     const e = (deg * Math.PI) / 180, k = Math.sin(e), low = 1 - smooth(0.05, 0.6, k);
@@ -193,10 +196,12 @@ export class Gfx {
     this.blit(this.fs.sky, this.env); this.r.setRenderTarget(null);
   }
   resize(force) {
-    const w = innerWidth, h = innerHeight, k = settings.res * Math.min(devicePixelRatio || 1, 2) * this.scale, W = Math.max(64, Math.round(w * k)), H = Math.max(64, Math.round(h * k));
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), most = ([0.9, 1.5, 2.4, 4.2][['low', 'medium', 'high', 'ultra'].indexOf(settings.preset)] ?? 2.4) * 1e6;
+    // Sharp screens have four times the pixels: hold each quality level to a pixel budget instead of following them all the way.
+    const k = Math.min(settings.res * dpr, Math.sqrt(most / (w * h))) * this.scale, W = Math.max(64, Math.round(w * k)), H = Math.max(64, Math.round(h * k));
     if (!force && W === this.w && H === this.h && this.cw === w && this.ch === h) return;
     this.w = W; this.h = H; this.cw = w; this.ch = h;
-    const cap = Math.min(devicePixelRatio || 1, 2);
+    const cap = Math.min(dpr, Math.max(1, Math.sqrt((most * 1.3) / (w * h))));
     this.r.setSize(Math.round(w * cap), Math.round(h * cap), false);
     for (const t of [this.hdr, this.volA, this.volB, this.refl, ...(this.mips || [])]) { t?.depthTexture?.dispose(); t?.dispose(); }
     this.hdr = new THREE.WebGLRenderTarget(W, H, { ...HF, depthBuffer: true, samples: settings.msaa });
@@ -243,10 +248,9 @@ export class Gfx {
   shadows(focus, S, planet, objects) {
     if (!settings.shadows) { for (const i of U.uShadowInfo.value) i.w = 0; return; }
     const rad = [7 * S, 32 * S, 130 * S].map((r) => Math.min(r, R * 2.2)), sun = U.uSun.value, N = this.shSize, f = this.frame;
-    const due = [true, f % 2 === 0, f % 4 === 1].map((v) => v || this.shadowDirty > 0);
+    const due = [f % 2 === 0, f % 4 === 1, f % 8 === 3].map((v) => v || this.shadowDirty > 0); // one cascade a frame
     if (this.shadowDirty) this.shadowDirty--;
     this.casc.forEach((c, i) => { if (due[i]) { c.r = rad[i]; c.c.copy(focus).addScaledVector(this.fwd, rad[i] * 0.55); if (S > R * 0.5) c.c.copy(focus).multiplyScalar(0.3); } });
-    objects.shadowLists(this.casc.map((c) => c.c), this.casc.map((c) => c.r), S, planet);
     const cam = this.shCam, r = this.r; r.setRenderTarget(this.shadowRT);
     const rt = this.shadowRT; rt.scissorTest = true;
     for (let i = 0; i < 3; i++) {
@@ -258,7 +262,7 @@ export class Gfx {
       cam.position.copy(V1).addScaledVector(sun, depth - c.r); cam.left = cam.bottom = -c.r; cam.right = cam.top = c.r; cam.near = 0; cam.far = depth + c.r * 0.5; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
       M1.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
       U.uShadowMat.value[i].copy(M1); U.uShadowInfo.value[i].set(c.r, tx, cam.far, 1);
-      planet.shadowCull(c.c, c.r * 1.3); objects.useCascade(i);
+      planet.shadowCull(c.c, c.r * 1.3, i === 2); objects.shadowList(c.c, c.r, S);
       rt.viewport.set(i * N, 0, N, N); rt.scissor.set(i * N, 0, N, N); r.setRenderTarget(rt); r.clear(false, true, false); r.render(this.shadowScene, cam);
     }
   }
@@ -279,7 +283,7 @@ export class Gfx {
     // Ground plane under the player for planar reflections.
     const gh = view.planeH; U.uReflPlane.value.set(up.x, up.y, up.z, gh);
     const frustum = (this.fr ??= new THREE.Frustum()).setFromProjectionMatrix(M1.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), frusta = [frustum];
-    const refl = this.refl && S < 40 && view.space < 0.01;
+    const refl = this.refl && this.eco < 1 && S < 40 && view.space < 0.01;
     U.uReflOn.value = refl ? 1 : 0;
     if (refl) {
       const c = this.reflCam, h = up.dot(cam.position) - gh;
@@ -308,7 +312,7 @@ export class Gfx {
     r.setRenderTarget(this.hdr); r.clear(); r.render(this.scene, cam);
     this.queryPass = false;
 
-    const F = this.fs, fu = F.final.uniforms, useVol = settings.volumetric > 0 || settings.ao;
+    const F = this.fs, fu = F.final.uniforms, useVol = (settings.volumetric > 0 || settings.ao) && this.eco < 2;
     if (useVol) {
       const v = F.vol.uniforms; v.tDepth.value = this.hdr.depthTexture; v.uInvP.value.copy(cam.projectionMatrixInverse); v.uInvV.value.copy(cam.matrixWorld); v.uCam.value.copy(cam.position); v.uPx.value.set(2 / this.w, 2 / this.h); v.uFar.value = S * 55; v.uStrength.value = settings.volStrength * 0.4; v.uAO.value = settings.ao ? 1 : 0; v.uAspect.value = cam.aspect;
       this.blit(F.vol, this.volA);
@@ -327,14 +331,17 @@ export class Gfx {
 
   sun() { return U.uSun.value.clone(); }
 
-  /** Nudges the render resolution to hold the target frame rate. */
+  /** Holds the target frame rate: first by resolution, then by leaving out reflections (eco 1) and light shafts + ambient occlusion (eco 2). */
   autoRes(dt) {
     if (dt <= 0 || dt > 0.5) return;
     this.fpsAvg = lerp(this.fpsAvg, 1 / dt, 0.05);
-    if (!settings.autoRes) { if (this.scale !== 1) this.scale = 1; return; }
+    if (!settings.autoRes) { this.scale = 1; this.eco = 0; return; }
     const target = settings.fps || 60;
     if (this.fpsAvg < target * 0.86) { this.slow += dt; this.fast = 0; } else if (this.fpsAvg > target * 0.965) { this.fast += dt; this.slow = 0; } else this.slow = this.fast = 0;
-    if (this.slow > 1.2) { this.scale = clamp(this.scale * 0.88, 0.45, 1); this.slow = 0; this.fast = -6; } else if (this.fast > 5 && this.scale < 1) { this.scale = clamp(this.scale * 1.08, 0.45, 1); this.fast = 0; }
+    const was = this.scale + this.eco;
+    if (this.slow > 0.7) { if (this.scale > 0.62) this.scale = clamp(this.scale * clamp(Math.sqrt(this.fpsAvg / target), 0.72, 0.94), 0.6, 1); else if (this.eco < 2) this.eco++; else this.scale = clamp(this.scale * 0.9, 0.45, 1); this.slow = 0; this.fast = -8; this.fpsAvg = target * 0.9; }
+    else if (this.fast > 5) { if (this.scale < 1) this.scale = clamp(this.scale * 1.07, 0.45, 1); else if (this.eco > 0) this.eco--; this.fast = 0; }
+    if (this.scale + this.eco !== was) { settings.autoScale = this.scale; settings.autoEco = this.eco; saveSettings(); }
   }
 }
 

@@ -60,15 +60,15 @@ export function layerAt(depth, biome) {
 /** at = lifetime kcal needed. size = scoop multiplier, rate = swing speed multiplier. */
 export const TOOLS = [
   { id: 'fork', name: 'Fork', at: 0, size: 1.0, rate: 1.0 },
-  { id: 'spoon', name: 'Spoon', at: 400, size: 1.14, rate: 1.0 },
-  { id: 'spork', name: 'Spork', at: 3e3, size: 1.28, rate: 1.05 },
-  { id: 'scoop', name: 'Ice cream scoop', at: 3e4, size: 1.45, rate: 1.0 },
-  { id: 'ladle', name: 'Soup ladle', at: 4e5, size: 1.62, rate: 1.0 },
-  { id: 'server', name: 'Cake server', at: 8e6, size: 1.8, rate: 1.1 },
-  { id: 'cleaver', name: 'Jelly cleaver', at: 2e8, size: 1.98, rate: 1.05 },
-  { id: 'trident', name: 'Carving fork', at: 6e9, size: 2.15, rate: 1.1 },
-  { id: 'bowl', name: 'Punch bowl', at: 1.5e11, size: 2.35, rate: 1.0 },
-  { id: 'world', name: 'The World Spoon', at: 2e12, size: 2.6, rate: 1.1 },
+  { id: 'spoon', name: 'Spoon', at: 1.5e3, size: 1.14, rate: 1.0 },
+  { id: 'spork', name: 'Spork', at: 2e4, size: 1.28, rate: 1.05 },
+  { id: 'scoop', name: 'Ice cream scoop', at: 3e5, size: 1.45, rate: 1.0 },
+  { id: 'ladle', name: 'Soup ladle', at: 4e6, size: 1.62, rate: 1.0 },
+  { id: 'server', name: 'Cake server', at: 6e7, size: 1.8, rate: 1.1 },
+  { id: 'cleaver', name: 'Jelly cleaver', at: 1e9, size: 1.98, rate: 1.05 },
+  { id: 'trident', name: 'Carving fork', at: 2e10, size: 2.15, rate: 1.1 },
+  { id: 'bowl', name: 'Punch bowl', at: 4e11, size: 2.35, rate: 1.0 },
+  { id: 'world', name: 'The World Spoon', at: 5e12, size: 2.6, rate: 1.1 },
 ];
 
 export const MAX_LEVEL = 12;
@@ -83,11 +83,11 @@ const pct = (x) => Math.round(x * 100) + '%';
 export const skinMul = (l) => 0.6 + 0.1 * l;
 export const allMul = (l) => 1 + 0.02 * l;
 export const softMul = (l) => 1 + 0.075 * l;
-export const armMul = (l) => 1 + 0.14 * l;
+export const armMul = (l) => 1 + 0.09 * l;
 export const digMul = (l) => 1.35 + 0.085 * l;
-export const speedMul = (l) => 1 + 0.12 * l;
+export const speedMul = (l) => 1 + 0.06 * l;
 
-export const milestone = (n) => 60 * Math.pow(1.62, n);
+export const milestone = (n) => 100 * Math.pow(2, n);
 
 const UNITS = ['', 'K', 'M', 'B', 'T', 'Qa', 'Qi'];
 export function fmt(n) {

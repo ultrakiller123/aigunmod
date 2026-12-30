@@ -18,6 +18,8 @@ export const KCAL = 700; // kcal per cubic metre of plain strawberry
 export const BASE_R = 0.11; // scoop radius as a share of your height
 /** How much taller one scoop makes you (as a factor). Bigger scoops count for more, with diminishing returns. */
 export const growth = (S, vol) => 1 + 0.0062 * Math.pow(vol / (2.1 * (BASE_R * S) ** 3), 0.42);
+/** Walking speed in m/s. Giants take slower strides for their size, or they would lap the planet in seconds. */
+export const pace = (S) => 1.65 * S * Math.pow(S / 1.8, -0.2);
 const SPACE_AT = R * 0.6;
 const fresh = () => ({ cal: 0, S: 1.8, points: 0, earned: 0, up: Object.fromEntries(UPGRADES.map((u) => [u.id, 0])), tool: -1, best: -1, time: 0, scoops: 0, objects: 0, flavours: {}, golden: 0 });
 
@@ -105,12 +107,12 @@ export class Game {
 
   // ---- Eating ------------------------------------------------------------------------------------------------
   scoopRadius(inside, dig) { const u = this.p.up; return BASE_R * Math.min(this.S, 1000) * this.tool.size * allMul(u.strength) * (inside ? softMul(u.softness) : skinMul(u.strength)) * (dig ? digMul(u.dig) : 1) * lerp(1, 0.5, this.inSpace ? 1 : smooth(120, 900, this.S)); } // planet-sized scoops shrink a little, so the last stretch is a meal and not a gulp
-  scoop(dig) { if (this.eat) return; this.eat = { p: 0, dig, dur: (dig ? 1.05 : 0.86) / (this.tool.rate * armMul(this.p.up.arms)), got: false, color: COLORS[0], hit: false, kcal: 0 }; play.swing(); }
+  scoop(dig) { if (this.eat) return; this.eat = { p: 0, dig, dur: (dig ? 1.6 : 1.4) / (this.tool.rate * armMul(this.p.up.arms)), got: false, color: COLORS[0], hit: false, kcal: 0 }; play.swing(); }
   /** What is in front of the crosshair, within reach. */
   target() {
     const h = this.aimAt(this.dir); if (h || this.pitch > (this.inSpace ? 2 : 0.25)) return h;
     // Aim help: if the crosshair is a little too high, scoop what is in front of your feet instead of thin air.
-    const down = v4.copy(this.up).negate(); if (this.inSpace) { down.copy(this.pos).normalize().negate(); if (down.dot(this.dir) < 0.2) return null; }
+    const down = v4.copy(this.up).negate(); if (this.inSpace) { down.copy(this.pos).normalize().negate(); if (down.dot(this.dir) < 0.2 && this.planet.left > 0.3) return null; }
     for (const k of [0.3, 0.6, 1]) { const t = this.aimAt(aimDir.copy(this.dir).addScaledVector(down, k).normalize()); if (t) return t; }
     return null;
   }
@@ -120,7 +122,7 @@ export class Game {
     if (t > 0) return this.terrainHit(v1.copy(o).addScaledVector(d, t).clone());
     if (a) { const p = o.clone().addScaledVector(d, a.t), l = this.objects.toLocal(a.o, p, new THREE.Vector3()), inside = a.o.state === BITTEN && solidDist(a.o.t.solids, l.x, l.y, l.z) < -0.015 * S / a.o.scale; return { p, o: a.o, inside, f: FLAVOURS[a.o.flavour], name: a.o.t.name, t: a.t }; }
     if (this.inSpace && this.planet.left < 0.5) { // help with the last scraps
-      const { sd, sh } = this.planet; let best = 0.8, k = -1; for (let i = 0; i < sh.length; i += 3) { if (sh[i] < 1) continue; v1.set(sd[i * 3], sd[i * 3 + 1], sd[i * 3 + 2]).multiplyScalar(sh[i]).sub(o); const l = v1.length(); if (l > reach * 1.3) continue; const c = v1.dot(d) / l - (l / reach) * 0.03; if (c > best) { best = c; k = i; } }
+      const { sd, sh } = this.planet; const all = this.planet.left < 0.3; let best = all ? -9 : 0.8, k = -1; for (let i = 0; i < sh.length; i += 3) { if (sh[i] < 1) continue; v1.set(sd[i * 3], sd[i * 3 + 1], sd[i * 3 + 2]).multiplyScalar(sh[i]).sub(o); const l = v1.length(); if (l > reach * 1.3) continue; const c = v1.dot(d) / l - (l / reach) * 0.03; if (c > best) { best = c; k = i; } }
       if (k >= 0) return this.terrainHit(new THREE.Vector3(sd[k * 3], sd[k * 3 + 1], sd[k * 3 + 2]).multiplyScalar(sh[k]));
     }
     return null;
@@ -148,7 +150,7 @@ export class Game {
     e.got = true; e.color = COLORS[h.f.id]; e.kcal = kcal; e.vol = vol; e.label = whole > 3 ? `${whole} things in one scoop` : h.f.name;
     play.squish(e.dig ? 1 : 0.2); ripple(c, r * 1.6, r * (e.dig ? 0.16 : 0.09)); this.trauma = Math.min(1, this.trauma + (e.dig ? 0.4 : 0.2)); this.gfx.bitePulse = e.dig ? 1 : 0.55;
     v3.copy(this.dir).negate().addScaledVector(up, 0.8).normalize(); this.particles.burst(h.p, v3, e.color, r * 0.2, S * 2.1, e.dig ? 34 : 18, 0.55);
-    if (this.planet.left < 0.012) this.finale(e.color);
+    if (this.planet.left < 0.02) this.finale(e.color);
   }
   crumble(o) { this.particles.burst(o.mid, o.up, COLORS[o.flavour], Math.min(o.radius * 0.22, this.S * 0.12), this.S * 2, 26, 0.7); play.pop(); }
   gulp() {
@@ -192,9 +194,9 @@ export class Game {
     const run = settings.toggleRun ? this.runOn : I.key('run') || I.pad.run || (I.touch && Math.hypot(m.x, m.y) > 0.92); if (!settings.toggleSit) this.sitOn = I.key('sit');
     if (this.sitOn && (m.x || m.y) && settings.toggleSit && this.sit > 0.7) this.sitOn = false;
     this.sit = damp(this.sit, this.sitOn ? 1 : 0, 7, dt);
-    const sp = 2.35 * S * speedMul(this.p.up.speed) * (run ? 1.75 : 1) * (1 - this.sit * 0.8) * (this.held ? 0.12 : 1);
+    const walk = pace(S), sp = walk * speedMul(this.p.up.speed) * (run ? 1.6 : 1) * (1 - this.sit * 0.8) * (this.held ? 0.12 : 1);
     const wish = v2.copy(this.fwd).multiplyScalar(m.y).addScaledVector(right, m.x).multiplyScalar(sp);
-    this.vel.addScaledVector(up, -this.vel.dot(up)).lerp(wish, 1 - Math.exp(-dt * (this.grounded ? 12 : 3))); this.speed = damp(this.speed, this.vel.length() / S, 12, dt);
+    this.vel.addScaledVector(up, -this.vel.dot(up)).lerp(wish, 1 - Math.exp(-dt * (this.grounded ? 9 : 2.5))); this.speed = damp(this.speed, this.vel.length() / S, 12, dt);
     this.wantJump = Math.max(0, (this.wantJump || 0) - dt); if (I.pad.touchUp) this.wantJump = 0.1;
     if (this.wantJump && this.grounded && !this.held) { this.vy = 3.3 * S * Math.sqrt(speedMul(this.p.up.speed * 0.6)); this.grounded = false; this.wantJump = 0; this.sitOn = false; }
     this.near.length = 0; this.objects.near(this.pos, S * 1.6, (o) => { if (o.height > S * 0.42) this.near.push(o); });
@@ -220,7 +222,7 @@ export class Game {
   liftOff() { this.inSpace = true; this.sitOn = false; this.sit = 0; this.pos.addScaledVector(this.up, this.S * 0.92); this.vel.copy(this.up).multiplyScalar(this.S * 0.5); this.lift = 3; play.tool(); this.ui.toast('You outgrew gravity', `Fly with ${['forward', 'left', 'back', 'right'].map((k) => keyName(settings.keys[k])).join('')}, ${keyName(settings.keys.jump)} up, ${keyName(settings.keys.sit)} down. Finish the planet.`, 6); }
   moveSpace(dt) {
     const S = this.S, I = this.input, m = I.move(), right = v1.crossVectors(this.fwd, this.up);
-    const lift = (I.key('jump') || I.pad.up || I.pad.touchUp ? 1 : 0) - (I.key('sit') ? 1 : 0), sp = 1.0 * Math.min(S, 2600) * speedMul(this.p.up.speed) * (I.key('run') || I.pad.run ? 1.7 : 1);
+    const lift = (I.key('jump') || I.pad.up || I.pad.touchUp ? 1 : 0) - (I.key('sit') ? 1 : 0), sp = 420 * speedMul(this.p.up.speed) * (I.key('run') || I.pad.run ? 1.6 : 1);
     const wish = v2.copy(this.dir).multiplyScalar(m.y).addScaledVector(right, m.x).addScaledVector(this.up, lift).multiplyScalar(sp); this.vel.lerp(wish, 1 - Math.exp(-dt * 3.2)); this.speed = 0;
     if (this.lift > 0) { this.lift -= dt; this.pitch = damp(this.pitch, -0.9, 1.2, dt); this.vel.addScaledVector(v3.copy(this.pos).normalize(), S * 0.5 * dt); }
     this.pos.addScaledVector(this.vel, dt); const d = this.pos.length() || 1; v3.copy(this.pos).divideScalar(d); const min = this.planet.surface(v3.x, v3.y, v3.z) + S * 0.22, max = this.planet.maxR + S * 2.1;
@@ -236,14 +238,14 @@ export class Game {
       const e = this.eat; e.p += dt / e.dur; if (!e.hit && e.p >= 0.32) this.bite(); if (e.p >= 0.78) this.gulp(); if (this.ending) return; if (e.p >= 1) { this.eat = null; if (this.queued) { this.queued = false; this.scoop(false); } }
     }
     let dig = 0;
-    if (!this.eat) { if (I.fast) this.scoop(false); else if (this.holding) { this.holdT += dt; if (settings.hold === 'auto' && this.holdT > 0.16) { this.scoop(false); this.dug = true; } else { dig = clamp((this.holdT - 0.16) / (1.25 / Math.sqrt(this.tool.rate * armMul(p.up.arms)))); if (dig >= 1) { this.scoop(true); this.holdT = 0; this.dug = true; } } } }
+    if (!this.eat) { if (I.fast) this.scoop(false); else if (this.holding) { this.holdT += dt; if (settings.hold === 'auto' && this.holdT > 0.16) { this.scoop(false); this.dug = true; } else { dig = clamp((this.holdT - 0.16) / (1.7 / Math.sqrt(this.tool.rate * armMul(p.up.arms)))); if (dig >= 1) { this.scoop(true); this.holdT = 0; this.dug = true; } } } }
     this.dig = dig; if (dig > 0) this.trauma = Math.max(this.trauma, dig * 0.16);
     if (this.tut > 0 && p.scoops > 2) { this.tut -= dt; if (this.tut <= 0) this.ui.goal(''); }
   }
 
   view(dt) {
     const S = this.S, up = this.up, gfx = this.gfx; this.space = damp(this.space, this.inSpace ? 1 : smooth(R * 0.12, R * 0.75, S) * 0.75, 1.6, dt);
-    const speed = this.grounded ? Math.min(1.6, this.speed / 2.4) : 0; this.bobT += dt * (4 + speed * 5.5) * (speed > 0.05 ? 1 : 0);
+    const speed = this.grounded ? Math.min(1.6, this.speed / 2.4) : 0; this.rush = damp(this.rush || 0, this.grounded && !this.inSpace && this.vel.length() > pace(S) * 1.35 ? 2.5 : 0, 5, dt); this.bobT += dt * (4 + speed * 5.5) * (speed > 0.05 ? 1 : 0);
     const eye = this.eyePos.copy(this.pos); if (!this.inSpace) eye.addScaledVector(up, S * (0.92 - this.sit * 0.5 + Math.sin(this.bobT * 2) * 0.013 * speed * settings.bob));
     this.trauma = Math.max(0, this.trauma - dt * 1.7); const q = this.trauma ** 2 * settings.shake, t = performance.now() * 0.03, right = v1.crossVectors(this.fwd, up);
     const look = v2.copy(this.dir).addScaledVector(right, Math.sin(t * 1.3) * q * 0.035).addScaledVector(up, Math.sin(t * 1.7 + 2) * q * 0.035).normalize();
@@ -262,7 +264,7 @@ export class Game {
     this.hud();
     const u = v1.copy(this.pos).normalize(), g = ground(u.x, u.y, u.z), planeH = R + g.h - (g.mask > 0.98 ? (Math.min(Math.abs((((g.tx / 60 + 1000.5) % 1) - 0.5) * 60), Math.abs((((g.tz / 60 + 1000.5) % 1) - 0.5) * 60)) > 5.1 ? 0.13 : 0) : 0);
     this.particles.update(dt, S, v4.copy(eye).addScaledVector(up, -S * 0.12).addScaledVector(this.dir, S * 0.08), cam, gfx.h);
-    return { pos: cam.clone(), fwd: look.clone(), up, planetUp: u.clone(), S, focus: this.pos, space: this.space, planeH, fov: settings.fov + (this.dig || 0) * -4 + Math.min(6, Math.max(0, speed - 1) * 7) };
+    return { pos: cam.clone(), fwd: look.clone(), up, planetUp: u.clone(), S, focus: this.pos, space: this.space, planeH, fov: settings.fov + (this.dig || 0) * -4 + this.rush };
   }
   titleView(dt) {
     this.titleT += dt; const a = 0.72 + Math.sin(this.titleT * 0.05) * 0.16, wide = innerWidth > innerHeight; this.body.sync(false, false); this.particles.update(dt, 400, v1.set(0, 0, 0), v2.set(0, 1, 0), 0);
@@ -296,7 +298,7 @@ export class Game {
     if (!force && (this.hudT = (this.hudT || 0) + 1) % 6) return; const p = this.p, u = this.ui;
     u.text('h-size', fmtLen(this.S) + ' tall'); u.text('h-cmp', COMPARE.find(([s]) => this.S < s)?.[1] ?? 'Bigger than the Earth'); const eaten = (1 - this.planet.left) * 100;
     u.text('h-left', `Earth eaten: ${eaten < 0.0001 ? '0' : eaten < 0.1 ? eaten.toFixed(4) : eaten.toFixed(1)}%`); u.width('h-earth', eaten / 100); u.text('h-cal', fmt(p.cal));
-    const a = p.earned ? milestone(p.earned - 1) : 0, b = this.nextMilestone; u.width('h-next', (p.cal - a) / (b - a)); u.text('h-ntxt', `Upgrade point at ${fmt(b)}`);
+    const a = p.earned ? milestone(p.earned - 1) : 0, b = this.nextMilestone; u.width('h-next', clamp((p.cal - a) / (b - a))); u.text('h-ntxt', `Upgrade point at ${fmt(b)}`);
     const n = TOOLS[p.best + 1]; u.text('h-tool', p.tool < 0 ? 'Bare hands' : this.tool.name); u.text('h-ttxt', p.tool < 0 ? '' : n ? `${n.name} at ${fmt(n.at)}` : 'The biggest there is'); u.width('h-tbar', n && p.best >= 0 ? (p.cal - TOOLS[p.best].at) / (n.at - TOOLS[p.best].at) : p.best < 0 ? 0 : 1);
     u.show('points', p.points > 0 && !this.intro); u.text('h-pts', String(p.points)); u.text('h-ptxt', p.points > 1 ? 'upgrade points' : 'upgrade point'); u.show('tool', !this.intro); u.show('kcal', !this.intro);
     if (settings.showFps) u.text('fps', `${Math.round(this.gfx.fpsAvg)} fps, ${this.objects.stats.shown} objects, ${this.objects.stats.occluded} cells hidden, ${Math.round(this.gfx.scale * 100)}%`);

@@ -235,7 +235,7 @@ vec3 light(Surf s, vec3 v, float sh){
     // Arcade finish on top of the PBR terms: light that carries a little past the terminator, a lacquer coat and a soft sky rim.
     float soft = max((nl+.18)/1.18, 0.); vec3 base = diff*(sun*soft/PI*2.35 + ambient(s.n)*s.ao);
     float fr = pow(1.-nv, 4.)*(1.-smoothstep(.55,.95,s.rough))*occ, a3 = .02, dd = nh*nh*(a3-1.)+1.;
-    vec3 coat = (env(r, .12)*.22*fr + sun*nlc*min(a3/(PI*dd*dd), 14.)*.035)*(1.-s.metal)*(1.-smoothstep(.35,.7,s.rough));
+    vec3 coat = ((fr > .012 ? env(r, .12)*.22*fr : vec3(0.)) + sun*nlc*min(a3/(PI*dd*dd), 14.)*.035)*(1.-s.metal)*(1.-smoothstep(.35,.7,s.rough));
     vec3 rim = uSkyUp*pow(1.-nv, 3.)*(.18+.3*max(dot(s.n,uUp),0.))*s.ao*(1.-uSpace);
     return base + spec + coat + s.col*rim;
   }
@@ -271,6 +271,8 @@ vec3 jellyColor(vec3 c, vec3 p, vec3 v, float sc){
 vec3 fogged(vec3 c, vec3 w){
   vec3 d = w - cameraPosition; float l = length(d); d /= l;
   float f = (1.-exp(-pow(l*uFog, 1.25)))*(1.-uSpace*.92);
+  if(f < .012) return c;
+  f = (f-.012)/.988;
   vec3 fc = env(normalize(d + uUp*(.12 - dot(d,uUp)*.9)), .5)*.85 + uSunCol*pow(max(dot(d,uSun),0.), 8.)*.10*(1.-uSpace);
   return mix(c, fc, f);
 }
@@ -446,7 +448,7 @@ void main(){
     vec3 an = abs(normalize(vNL)); an = pow(an, vec3(8.)); an /= an.x+an.y+an.z;
     int ax = dith < an.x ? 0 : dith < an.x+an.y ? 1 : 2;
     vec3 q = vP, dx = dFdx(vP), dy = dFdy(vP);
-    q += (texture(uNoise, vP*.5 + vec3(uTime*.04)).rgb - .5)*.03*uAlive;
+    if(length(cameraPosition - vW) < uS*14.) q += (texture(uNoise, vP*.5 + vec3(uTime*.04)).rgb - .5)*.03*uAlive;
     float t0 = uTile[int(layer)];
     vec2 uv = ax==0 ? q.zy : ax==1 ? q.xz : q.xy, ux = ax==0 ? dx.zy : ax==1 ? dx.xz : dx.xy, uy = ax==0 ? dy.zy : ax==1 ? dy.xz : dy.xy;
     vec4 al, nr; sampleLayer(layer, uv/t0, ux/t0, uy/t0, al, nr);

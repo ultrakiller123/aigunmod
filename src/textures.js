@@ -1,6 +1,10 @@
 // Procedural PBR texture arrays. Every layer has real maps: albedo, normal, roughness and ambient occlusion.
 import * as THREE from 'three';
 import { tfbm, rng, clamp, smooth, lerp, n3 } from './noise.js';
+import { settings } from './settings.js';
+
+/** Sharpness of ground seen at a glancing angle. By far the most expensive part of the picture, so it follows the quality level. */
+export const ANISO = { low: 1, medium: 2, high: 4, ultra: 8 };
 
 export const L = {
   PLAIN: 0, CONCRETE: 1, BRICK: 2, GRASS: 3, ROCK: 4, SAND: 5, METAL: 6, WOOD: 7,
@@ -127,7 +131,7 @@ export async function makeTextures(S, onProgress) {
     t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
-    t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true;
+    t.generateMipmaps = true; t.anisotropy = ANISO[settings.preset] ?? 4; t.needsUpdate = true;
     return t;
   };
   return { albedo: mk(albedo, true), nra: mk(nra, false) };

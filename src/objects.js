@@ -35,7 +35,7 @@ export class Objects {
       if (colour) { m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.instanceColor.setUsage(THREE.DynamicDrawUsage); }
       parent.add(m); return m;
     };
-    return { mesh: make(16), cap: 16, n: 0, near: [0, 0, 0], make, parent };
+    return { mesh: make(16), cap: 16, n: 0, make, parent };
   }
   grow(s) {
     const old = s.mesh; s.cap *= 2; s.mesh = s.make(s.cap);
@@ -191,16 +191,21 @@ export class Objects {
     const minAng = 0.0052 / this.lod, near0 = 0.085 / this.lod;
     for (const t of this.sets) for (const s of t) s.n = 0;
     st.shown = st.cells = st.occluded = 0;
-    this.candidates = [];
+    this.candidates = []; const seen = (this.seen ??= []); seen.length = 0; let vis = false;
     for (const c of this.cellList) {
       if (c.empty) continue;
       const d = cam.distanceTo(c.c), e = d - c.r;
       if (e > 0 && c.max < e * minAng) continue;
       if (planet.behind(cam, c.c, c.r)) continue;
       _s.set(c.c, c.r);
-      let vis = false; for (const f of frusta) if (f.intersectsSphere(_s)) { vis = true; break; }
+      vis = false; for (const f of frusta) if (f.intersectsSphere(_s)) { vis = true; break; }
       if (!vis) { c.hid = 0; continue; }
-      st.cells++;
+      st.cells++; c.near = e; seen.push(c);
+    }
+    // Nearest first, so the graphics card can skip pixels that are already covered.
+    seen.sort((a, b) => a.near - b.near);
+    for (const c of seen) {
+      const e = c.near;
       if (this.occlusion && e > S * 4) { this.candidates.push(c); if (c.hid > 1) { st.occluded++; continue; } } else c.hid = 0;
       for (const o of c.list) {
         if (o.radius < e * minAng) break;
@@ -234,27 +239,21 @@ export class Objects {
     for (const [a, n] of [[m.instanceMatrix, 16], [m.instanceColor, 3]]) if (a) { a.clearUpdateRanges(); a.addUpdateRange(0, s.n * n); a.needsUpdate = true; }
   }
 
-  /** Shadow casters, sorted into cascades so each one draws only the prefix it needs. */
-  shadowLists(centers, radii, S, planet) {
+  /** Fill the shadow buffers for one cascade: a sphere of radius r around c0. */
+  shadowList(c0, r, S) {
     const O = this.shadowOrigin ??= new THREE.Vector3(); O.copy(this.origin);
-    const lists = (this._sl ??= this.types.map(() => [[], [], []]));
-    for (const l of lists) for (const k of l) k.length = 0;
-    const big = radii[2], c0 = centers[2];
+    for (const s of this.shadowSets) s.n = 0;
+    const small = Math.max(S * 0.08, r * (r > 60 * S ? 0.014 : 0.008)), R1 = r * 1.25;
     for (const c of this.cellList) {
-      if (c.empty || c.max < S * 0.06) continue;
-      if (c.c.distanceTo(c0) > c.r + big * 1.25) continue;
+      if (c.empty || c.max < small || c.c.distanceToSquared(c0) > (c.r + R1) ** 2) continue;
       for (const o of c.list) {
-        if (o.radius < S * 0.08) break;
-        if (o.state !== ALIVE) continue;
-        let k = -1;
-        for (let i = 0; i < 3; i++) if (o.mid.distanceTo(centers[i]) < radii[i] * 1.25 + o.radius * 2.2 && o.radius > radii[i] * 0.006) { k = i; break; }
-        if (k >= 0) lists[o.t.index][k].push(o);
+        if (o.radius < small) break;
+        if (o.state === ALIVE && o.mid.distanceToSquared(c0) < (R1 + o.radius * 2.2) ** 2) this.push(this.shadowSets[o.t.index], o, O, false);
       }
     }
-    this.shadowSets.forEach((s, i) => { s.n = 0; for (let k = 0; k < 3; k++) { for (const o of lists[i][k]) this.push(s, o, O, false); s.near[k] = s.n; } this.flush(s, O); });
-    for (const o of this.bitten) o.shadow.visible = o.mid.distanceTo(c0) < big + o.radius && o.radius > S * 0.08;
+    for (const s of this.shadowSets) this.flush(s, O);
+    for (const o of this.bitten) o.shadow.visible = o.radius > small && o.mid.distanceToSquared(c0) < (R1 + o.radius * 2.2) ** 2;
   }
-  useCascade(k) { for (const s of this.shadowSets) { s.mesh.count = s.near[k]; s.mesh.visible = s.near[k] > 0; } }
 
   // ---- Physics ---------------------------------------------------------------------------------------------
   toLocal(o, p, out) { const x = p.x - o.pos.x, y = p.y - o.pos.y, z = p.z - o.pos.z, s = 1 / o.scale; return out.set((x * o.x.x + y * o.x.y + z * o.x.z) * s, (x * o.up.x + y * o.up.y + z * o.up.z) * s, (x * o.f.x + y * o.f.y + z * o.f.z) * s); }

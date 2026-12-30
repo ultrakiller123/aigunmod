@@ -96,7 +96,7 @@ export class Planet {
     scene.add(this.group); shadowScene.add(this.shadowGroup);
     this.mat = makeMaterial({ TERRAIN: 1 }); this.depth = makeDepthMaterial({ TERRAIN: 1 });
     this.free = []; this.all = new Set(); this.queue = []; this.frame = 0; this.drawn = []; this.lod = 1;
-    this.index = this.makeIndex();
+    this.index = this.makeIndex(); this.coarse = this.makeCoarse();
     this.roots = FACES.map((_, f) => this.node(f, 0, 0, 0));
     // Even spread of directions that tracks how much of the planet is left.
     const n = 9000;
@@ -116,6 +116,13 @@ export class Planet {
       const p = j * VN + i, q = p + 1, s = p + VN, t = s + 1;
       if ((i + j) & 1) a.push(p, q, s, q, t, s); else a.push(p, q, t, p, t, s);
     }
+    return new THREE.Uint16BufferAttribute(a, 1);
+  }
+  /** A quarter of the triangles, for distant shadows. */
+  makeCoarse() {
+    const a = [], L = [0]; for (let i = 1; i < VN - 1; i += 2) L.push(i); L.push(VN - 2, VN - 1);
+    const S = [...new Set(L)];
+    for (let j = 0; j < S.length - 1; j++) for (let i = 0; i < S.length - 1; i++) { const p = S[j] * VN + S[i], q = S[j] * VN + S[i + 1], s = S[j + 1] * VN + S[i], t = S[j + 1] * VN + S[i + 1]; a.push(p, q, s, q, t, s); }
     return new THREE.Uint16BufferAttribute(a, 1);
   }
   node(f, l, x, y) { const n = new Node(f, l, x, y); this.recenter(n); return n; }
@@ -138,10 +145,11 @@ export class Planet {
     const g = new THREE.BufferGeometry(), F = (n) => new THREE.BufferAttribute(new Float32Array(VC * n), n);
     g.setAttribute('position', F(3)); g.setAttribute('normal', F(3)); g.setAttribute('aGeo', F(4)); g.setAttribute('aTown', F(2)); g.setIndex(this.index);
     g.boundingSphere = new THREE.Sphere();
-    const mesh = new THREE.Mesh(g, this.mat), sh = new THREE.Mesh(g, this.depth);
+    const mesh = new THREE.Mesh(g, this.mat), far = new THREE.BufferGeometry(), sh = new THREE.Mesh(g, this.depth);
+    far.setAttribute('position', g.attributes.position); far.setAttribute('normal', g.attributes.normal); far.setAttribute('aGeo', g.attributes.aGeo); far.setAttribute('aTown', g.attributes.aTown); far.setIndex(this.coarse); far.boundingSphere = g.boundingSphere;
     mesh.frustumCulled = false; mesh.matrixAutoUpdate = sh.matrixAutoUpdate = false; mesh.renderOrder = 2;
     this.group.add(mesh); this.shadowGroup.add(sh);
-    return { mesh, sh, geo: g, dir: new Float64Array(VC * 3), h: new Float64Array(VC), base: new Float64Array(VC), o: new THREE.Vector3() };
+    return { mesh, sh, geo: g, far, dir: new Float64Array(VC * 3), h: new Float64Array(VC), base: new Float64Array(VC), o: new THREE.Vector3() };
   }
 
   build(n) {
@@ -316,9 +324,9 @@ export class Planet {
   prune(n) { for (const k of n.kids) { if (k.kids) this.prune(k); this.drop(k); k.queued = false; } n.kids = null; }
 
   /** Terrain casters for one shadow cascade. */
-  shadowCull(c, r) {
+  shadowCull(c, r, coarse) {
     for (const n of this.all) n.patch.sh.visible = false;
-    for (const n of this.drawn) n.patch.sh.visible = n.c.distanceTo(c) < n.r + r;
+    for (const n of this.drawn) if ((n.patch.sh.visible = n.c.distanceTo(c) < n.r + r)) n.patch.sh.geometry = coarse ? n.patch.far : n.patch.geo;
   }
 
   /** March a ray to the surface. Returns the hit distance or -1. */

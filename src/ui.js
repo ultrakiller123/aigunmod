@@ -10,7 +10,7 @@ export const keyName = (c) => ({ Space: 'Space', ShiftLeft: 'Shift', ShiftRight:
 const TABS = {
   Graphics: [
     ['preset', 'Quality', 'select', { low: 'Low', medium: 'Medium', high: 'High', ultra: 'Ultra', custom: 'Custom' }],
-    ['autoRes', 'Automatic resolution', 'check', 'Lowers the resolution when the frame rate drops'],
+    ['autoRes', 'Automatic resolution', 'check', 'Lowers the resolution, then the extras, when the frame rate drops'],
     ['fps', 'Target frame rate', 'select', { 30: '30', 60: '60', 90: '90', 120: '120', 144: '144' }],
     ['res', 'Resolution scale', 'range', [0.4, 1.5, 0.05], (v) => Math.round(v * 100) + '%'],
     ['msaa', 'Edge smoothing', 'select', { 0: 'FXAA', 2: 'MSAA 2x', 4: 'MSAA 4x' }],

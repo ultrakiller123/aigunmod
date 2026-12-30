@@ -63,7 +63,7 @@ async function boot() {
     requestAnimationFrame(frame); let dt = (t - last) / 1000; last = t; if (dt <= 0) return;
     if (document.hidden) return; gfx.autoRes(dt); dt = Math.min(dt, 0.05);
     const v = game.update(dt); if (game.state === 'pause') { game.pauseSkip = !game.pauseSkip; if (game.pauseSkip) return; }
-    gfx.render(v, planet, objects, dt, 4.5);
+    gfx.render(v, planet, objects, dt, 3);
     if (!hidden) { hidden = true; $('load').classList.add('out'); setTimeout(() => ($('load').hidden = true), 700); }
   };
   if (Q.has('debug')) { window.G = { game, gfx, planet, objects, settings, fill, THREE, U }; }
